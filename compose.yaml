@@ -1,0 +1,72 @@
+# 開発環境。値は 1Password から渡すので、コマンドはすべて op run を通して実行する（CLAUDE.md の「開発環境」）。
+#   op run --env-file=op.env -- docker compose up
+# アプリの設定（APP_KEY・DATABASE_URL など）は op.env から受け取る。
+# コンテナで動かすための固定の設定（待ち受けるアドレスなど）は、ここに直接書く。
+services:
+    app:
+        build:
+            context: docker/dev
+        entrypoint: ['docker/dev/entrypoint.sh']
+        command: ['npm', 'run', 'dev']
+        init: true
+        # ホスト側のポートを変えると、APP_URL や Vite が public/hot に書く URL とずれるので固定にしている
+        ports:
+            - '127.0.0.1:8000:8000'
+            - '127.0.0.1:5173:5173'
+        environment:
+            APP_NAME: ${APP_NAME:?op run --env-file=op.env で渡す}
+            APP_ENV: ${APP_ENV:?op run --env-file=op.env で渡す}
+            APP_KEY: ${APP_KEY:?op run --env-file=op.env で渡す}
+            APP_DEBUG: ${APP_DEBUG:?op run --env-file=op.env で渡す}
+            APP_URL: ${APP_URL:?op run --env-file=op.env で渡す}
+            LOG_LEVEL: ${LOG_LEVEL:?op run --env-file=op.env で渡す}
+            DATABASE_URL: ${DATABASE_URL:?op run --env-file=op.env で渡す}
+            SESSION_DRIVER: ${SESSION_DRIVER:?op run --env-file=op.env で渡す}
+            CACHE_STORE: ${CACHE_STORE:?op run --env-file=op.env で渡す}
+            QUEUE_CONNECTION: ${QUEUE_CONNECTION:?op run --env-file=op.env で渡す}
+            # 既定の 127.0.0.1 では、コンテナの外（ホストのブラウザ）から届かない
+            SERVER_HOST: 0.0.0.0
+            SERVER_PORT: '8000'
+            VITE_DEV_SERVER_HOST: 0.0.0.0
+            # ブラウザが Vite に接続するときのホスト（public/hot に書かれる URL）
+            VITE_HMR_HOST: localhost
+            # macOS の bind mount でファイルの変更の通知が届かないときの保険
+            VITE_USE_POLLING: 'true'
+        volumes:
+            - .:/app
+            - node_modules:/app/node_modules
+            - go_path:/home/app/go
+            - go_build_cache:/home/app/.cache/go-build
+            - npm_cache:/home/app/.npm
+        depends_on:
+            db:
+                condition: service_healthy
+        healthcheck:
+            test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:8000/up']
+            interval: 10s
+            timeout: 5s
+            retries: 3
+            # 初回は npm ci と Go のビルドで数分かかる
+            start_period: 300s
+
+    db:
+        image: postgres:17-bookworm
+        environment:
+            POSTGRES_USER: postgres
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?op run --env-file=op.env で渡す}
+            POSTGRES_DB: pulse_watch
+        volumes:
+            - db_data:/var/lib/postgresql/data
+        healthcheck:
+            test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres', '-d', 'pulse_watch']
+            interval: 5s
+            timeout: 5s
+            retries: 10
+            start_period: 10s
+
+volumes:
+    node_modules:
+    go_path:
+    go_build_cache:
+    npm_cache:
+    db_data:

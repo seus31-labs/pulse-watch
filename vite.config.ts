@@ -28,7 +28,13 @@ export default defineConfig({
         wgslVitePlugin(),
     ]),
     server: {
-        host: 'localhost',
-        watch: { ignored: ['**/storage/**'] },
+        // コンテナの中では 0.0.0.0 で待ち受けないと、ホストのブラウザから届かない（compose.yaml で渡す）...
+        host: process.env.VITE_DEV_SERVER_HOST ?? 'localhost',
+        // 0.0.0.0 で待ち受けると public/hot の URL も 0.0.0.0 になり、Chrome が接続をふさぐ...
+        hmr: { host: process.env.VITE_HMR_HOST },
+        watch: {
+            ignored: ['**/storage/**'],
+            usePolling: process.env.VITE_USE_POLLING === 'true',
+        },
     },
 });
